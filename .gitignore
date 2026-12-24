@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+build.py
+final_sheet_data.py
