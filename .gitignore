@@ -2,3 +2,4 @@ __pycache__/
 *.pyc
 build.py
 final_sheet_data.py
+final_sheet_explanations.py

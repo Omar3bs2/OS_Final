@@ -412,7 +412,13 @@
           : `<strong style="color:var(--danger)">${isEn ? "Wrong ✗" : "غلط ✗"} — ${isEn ? "Correct Answer" : "الإجابة الصح"}: ${ansLetter}</strong>`;
 
       if (ansBox) {
-        ansBox.innerHTML = `${statusHtml} <span class="quiz-card-meta">${escapeHtml(src)} (#${escapeHtml(qItem.origLabel)})</span>`;
+        const expDir = isEn ? "ltr" : "rtl";
+        const expAlign = isEn ? "left" : "right";
+        const expLbl = isEn ? "Explanation:" : "التفسير:";
+        const expHtml = qItem.explanation
+          ? `<div class="q-explanation" dir="${expDir}" style="text-align:${expAlign}"><strong>${expLbl}</strong> ${escapeHtml(qItem.explanation)}</div>`
+          : "";
+        ansBox.innerHTML = `<div class="q-answer-head">${statusHtml} <span class="quiz-card-meta">${escapeHtml(src)} (#${escapeHtml(qItem.origLabel)})</span></div>${expHtml}`;
         ansBox.classList.add("visible");
       }
 
