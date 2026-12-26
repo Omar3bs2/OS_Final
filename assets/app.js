@@ -312,4 +312,220 @@
 
   window.addEventListener("scroll", updateScrollUI, { passive: true });
   updateScrollUI();
+
+  /* ---------- 7. Shuffled 140-MCQ Interactive Exam Mode ---------- */
+  const quizData = window.FINAL_SHEET_MCQS;
+  const quizListEl = document.getElementById("quiz-list");
+  if (Array.isArray(quizData) && quizData.length > 0 && quizListEl) {
+    const tabShuffled = document.getElementById("tab-shuffled");
+    const tabGrouped = document.getElementById("tab-grouped");
+    const examPane = document.getElementById("quiz-exam-pane");
+    const groupedPane = document.getElementById("grouped-mcqs-wrapper");
+    const reshuffleBtn = document.getElementById("quiz-reshuffle-btn");
+    const restartBtn = document.getElementById("quiz-restart-btn");
+    const revealAllBtn = document.getElementById("quiz-reveal-all-btn");
+    const shuffleOptsChk = document.getElementById("quiz-shuffle-options");
+    const countChips = Array.from(document.querySelectorAll(".quiz-chip[data-count]"));
+    const completeBanner = document.getElementById("quiz-complete-banner");
+    const completeText = document.getElementById("quiz-complete-text");
+
+    const statOk = document.getElementById("qstat-correct");
+    const statBad = document.getElementById("qstat-wrong");
+    const statLeft = document.getElementById("qstat-left");
+    const statPct = document.getElementById("qstat-pct");
+    const scoreFill = document.getElementById("quiz-score-fill");
+
+    const LETTERS = ["A", "B", "C", "D"];
+    let selectedCount = 140;
+    let activeDeck = [];
+    let okCount = 0;
+    let badCount = 0;
+
+    function shuffleArr(arr) {
+      const a = arr.slice();
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = a[i];
+        a[i] = a[j];
+        a[j] = tmp;
+      }
+      return a;
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function updateStats() {
+      const total = activeDeck.length;
+      const answered = okCount + badCount;
+      const left = Math.max(0, total - answered);
+      const pct = answered > 0 ? Math.round((okCount / answered) * 100) : null;
+      if (statOk) statOk.textContent = String(okCount);
+      if (statBad) statBad.textContent = String(badCount);
+      if (statLeft) statLeft.textContent = String(left);
+      if (statPct) statPct.textContent = pct === null ? "—" : `${pct}%`;
+      if (scoreFill) scoreFill.style.width = total > 0 ? `${Math.round((answered / total) * 100)}%` : "0%";
+
+      if (completeBanner && completeText) {
+        if (total > 0 && left === 0) {
+          const finalPct = Math.round((okCount / total) * 100);
+          completeText.textContent = isEn
+            ? `Done! Your score: ${okCount} / ${total} (${finalPct}%)`
+            : `خلصت الاختبار! نتيجتك: ${okCount} من ${total} (${finalPct}%)`;
+          completeBanner.hidden = false;
+        } else {
+          completeBanner.hidden = true;
+        }
+      }
+    }
+
+    function revealCard(card, qItem, chosenIdx) {
+      if (card.dataset.locked === "1") return;
+      card.dataset.locked = "1";
+      const btns = Array.from(card.querySelectorAll(".quiz-opt-btn"));
+      btns.forEach((b) => {
+        b.disabled = true;
+        const idx = Number(b.dataset.idx);
+        if (idx === qItem.displayCorrect) {
+          b.classList.add("is-correct");
+        } else if (chosenIdx !== null && idx === chosenIdx) {
+          b.classList.add("is-wrong");
+        }
+      });
+
+      const ansBox = card.querySelector(".q-answer-box");
+      const peekBtn = card.querySelector(".q-toggle-btn");
+      if (peekBtn) peekBtn.style.display = "none";
+
+      const src = qItem.section ? `${qItem.lecture} · ${qItem.section}` : qItem.lecture;
+      const ansLetter = LETTERS[qItem.displayCorrect];
+      const statusHtml =
+        chosenIdx === null
+          ? `<strong>Answer: ${ansLetter}</strong>`
+          : chosenIdx === qItem.displayCorrect
+          ? `<strong>${isEn ? "Correct ✓" : "صح ✓"} — Answer: ${ansLetter}</strong>`
+          : `<strong style="color:var(--danger)">${isEn ? "Wrong ✗" : "غلط ✗"} — ${isEn ? "Correct Answer" : "الإجابة الصح"}: ${ansLetter}</strong>`;
+
+      if (ansBox) {
+        ansBox.innerHTML = `${statusHtml} <span class="quiz-card-meta">${escapeHtml(src)} (#${escapeHtml(qItem.origLabel)})</span>`;
+        ansBox.classList.add("visible");
+      }
+
+      if (chosenIdx !== null) {
+        if (chosenIdx === qItem.displayCorrect) okCount += 1;
+        else badCount += 1;
+        updateStats();
+      }
+    }
+
+    function buildQuiz() {
+      okCount = 0;
+      badCount = 0;
+      const shuffleOpts = shuffleOptsChk ? shuffleOptsChk.checked : true;
+      const pool = shuffleArr(quizData).slice(0, Math.min(selectedCount, quizData.length));
+
+      activeDeck = pool.map((q) => {
+        const order = shuffleOpts ? shuffleArr([0, 1, 2, 3]) : [0, 1, 2, 3];
+        const displayOptions = order.map((oIdx) => q.options[oIdx]);
+        const displayCorrect = order.indexOf(q.correct);
+        return Object.assign({}, q, { displayOptions, displayCorrect });
+      });
+
+      quizListEl.innerHTML = activeDeck
+        .map((item, i) => {
+          const optsHtml = item.displayOptions
+            .map(
+              (opt, idx) =>
+                `<button type="button" class="quiz-opt-btn" data-idx="${idx}"><span class="q-choice-label">${LETTERS[idx]})</span><span>${escapeHtml(opt)}</span></button>`
+            )
+            .join("");
+          return `<li class="q-card" dir="ltr" style="text-align:left" data-qpos="${i}">
+            <div class="q-head"><span class="q-num">${i + 1}</span><div class="q-text">${escapeHtml(item.q)}</div></div>
+            <div class="q-choices">${optsHtml}</div>
+            <div class="q-answer-row">
+              <button type="button" class="q-toggle-btn">${I18N.showAnswer}</button>
+              <div class="q-answer-box"></div>
+            </div>
+          </li>`;
+        })
+        .join("");
+
+      quizListEl.querySelectorAll(".q-card").forEach((card) => {
+        const pos = Number(card.dataset.qpos);
+        const qItem = activeDeck[pos];
+        card.querySelectorAll(".quiz-opt-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            revealCard(card, qItem, Number(btn.dataset.idx));
+          });
+        });
+        const peekBtn = card.querySelector(".q-toggle-btn");
+        if (peekBtn) {
+          peekBtn.addEventListener("click", () => revealCard(card, qItem, null));
+        }
+      });
+
+      updateStats();
+    }
+
+    function setTab(mode) {
+      const isExam = mode === "exam";
+      if (tabShuffled) {
+        tabShuffled.classList.toggle("active", isExam);
+        tabShuffled.setAttribute("aria-selected", String(isExam));
+      }
+      if (tabGrouped) {
+        tabGrouped.classList.toggle("active", !isExam);
+        tabGrouped.setAttribute("aria-selected", String(!isExam));
+      }
+      if (examPane) examPane.hidden = !isExam;
+      if (groupedPane) groupedPane.hidden = isExam;
+    }
+
+    if (tabShuffled) tabShuffled.addEventListener("click", () => setTab("exam"));
+    if (tabGrouped) tabGrouped.addEventListener("click", () => setTab("grouped"));
+
+    // If user clicks a grouped MCQ TOC link (sec-3..sec-9), auto-switch to grouped tab
+    document.querySelectorAll('.toc-link[href^="#sec-"]').forEach((a) => {
+      const num = parseInt(a.getAttribute("href").replace("#sec-", ""), 10);
+      if (num >= 3) {
+        a.addEventListener("click", () => setTab("grouped"));
+      } else if (a.getAttribute("href") === "#sec-quiz") {
+        a.addEventListener("click", () => setTab("exam"));
+      }
+    });
+
+    countChips.forEach((chip) => {
+      chip.addEventListener("click", () => {
+        countChips.forEach((c) => c.classList.remove("active"));
+        chip.classList.add("active");
+        selectedCount = Number(chip.dataset.count) || 140;
+        buildQuiz();
+      });
+    });
+
+    if (shuffleOptsChk) shuffleOptsChk.addEventListener("change", buildQuiz);
+    if (reshuffleBtn) reshuffleBtn.addEventListener("click", buildQuiz);
+    if (restartBtn) {
+      restartBtn.addEventListener("click", () => {
+        buildQuiz();
+        document.getElementById("sec-quiz")?.scrollIntoView({ behavior: "smooth" });
+      });
+    }
+    if (revealAllBtn) {
+      revealAllBtn.addEventListener("click", () => {
+        quizListEl.querySelectorAll(".q-card").forEach((card) => {
+          const pos = Number(card.dataset.qpos);
+          revealCard(card, activeDeck[pos], null);
+        });
+      });
+    }
+
+    // Start immediately shuffled like a real exam!
+    buildQuiz();
+  }
 })();
